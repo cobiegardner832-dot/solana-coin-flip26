@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>0.1 SOL Coin Flip</title>
+
+<script src="https://unpkg.com/@solana/web3.js@latest/lib/index.iife.js"></script>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg, #007f5f, #00b894);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  color: white;
+}
+
+.container {
+  background: rgba(0,47,52,0.95);
+  padding: 40px;
+  border-radius: 20px;
+  width: 420px;
+  text-align: center;
+  box-shadow: 0 0 25px rgba(0,255,180,0.6);
+}
+
+button {
+  width: 100%;
+  padding: 12px;
+  margin-top: 15px;
+  border-radius: 10px;
+  border: none;
+  font-weight: bold;
+  cursor: pointer;
+  background: #00332f;
+  color: #00ffc3;
+  transition: 0.3s;
+}
+
+button:hover {
+  background: #004d45;
+}
+
+#coin {
+  margin: 20px auto;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: gold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 20px;
+  color: black;
+  transition: transform 1s ease-in-out;
+}
+
+.flip {
+  animation: spin 1s ease-in-out 3;
+}
+
+@keyframes spin {
+  0% { transform: rotateY(0deg); }
+  50% { transform: rotateY(180deg); }
+  100% { transform: rotateY(360deg); }
+}
+
+#status, #result {
+  margin-top: 15px;
+  font-weight: bold;
+  min-height: 24px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+  <h2>0.1 SOL Coin Flip</h2>
+  <p>Win 0.2 SOL if correct</p>
+
+  <button onclick="connectWallet()">Connect Phantom</button>
+
+  <div id="coin">?</div>
+
+  <button onclick="placeBet('heads')">Bet Heads (0.1 SOL)</button>
+  <button onclick="placeBet('tails')">Bet Tails (0.1 SOL)</button>
+
+  <div id="status"></div>
+  <div id="result"></div>
+</div>
+
+<script>
+const recipientAddress = "C7A4MBN2GLZcr5GMz8orfNnyaDeyr5ETftwXiUonhHQo";
+let provider = null;
+
+function getProvider() {
+  if ("solana" in window) {
+    const provider = window.solana;
+    if (provider.isPhantom) return provider;
+  }
+  window.open("https://phantom.app/", "_blank");
+}
+
+async function connectWallet() {
+  provider = getProvider();
+  try {
+    await provider.connect();
+    document.getElementById("status").innerText =
+      "Connected: " + provider.publicKey.toString();
+  } catch {
+    document.getElementById("status").innerText = "Connection failed.";
+  }
+}
+
+async function placeBet(choice) {
+  if (!provider) {
+    document.getElementById("status").innerText = "Connect wallet first.";
+    return;
+  }
+
+  const connection = new solanaWeb3.Connection(
+    solanaWeb3.clusterApiUrl("mainnet-beta"),
+    "confirmed"
+  );
+
+  const betAmount = 0.1;
+
+  const transaction = new solanaWeb3.Transaction().add(
+    solanaWeb3.SystemProgram.transfer({
+      fromPubkey: provider.publicKey,
+      toPubkey: new solanaWeb3.PublicKey(recipientAddress),
+      lamports: betAmount * solanaWeb3.LAMPORTS_PER_SOL,
+    })
+  );
+
+  transaction.feePayer = provider.publicKey;
+  const { blockhash } = await connection.getLatestBlockhash();
+  transaction.recentBlockhash = blockhash;
+
+  try {
+    const signed = await provider.signTransaction(transaction);
+    const signature = await connection.sendRawTransaction(signed.serialize());
+
+    document.getElementById("status").innerText =
+      "Bet sent. Confirming...";
+
+    await connection.confirmTransaction(signature);
+
+    // Coin animation
+    const coin = document.getElementById("coin");
+    coin.classList.add("flip");
+
+    setTimeout(() => {
+      const flip = Math.random() < 0.5 ? "heads" : "tails";
+      coin.innerText = flip.toUpperCase();
+      coin.classList.remove("flip");
+
+      if (flip === choice) {
+        document.getElementById("result").innerHTML =
+          "🎉 You WON!<br>Tx ID:<br>" + signature +
+          "<br>Manual payout: 0.2 SOL";
+      } else {
+        document.getElementById("result").innerHTML =
+          "❌ You lost. It was " + flip;
+      }
+
+    }, 2000);
+
+  } catch {
+    document.getElementById("status").innerText =
+      "Transaction cancelled or failed.";
+  }
+}
+</script>
+
+</body>
+</html>
